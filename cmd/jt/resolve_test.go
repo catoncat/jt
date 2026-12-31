@@ -62,7 +62,7 @@ func TestResolveExplicitPlaintextAndExecModes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	setup(t, []entry{{ID: "Abcd1234", Name: "app/KEY", Ciphertext: ciphertext}})
+	setup(t, []entry{{ID: "Abcd1234", Name: "app/KEY", Description: "integration test", Ciphertext: ciphertext}})
 	output, err := captureResolveOutput(t, []string{"app/KEY"})
 	if err != nil || output != value+"\n" {
 		t.Fatalf("explicit plaintext mode: output %q, error %v", output, err)
@@ -106,5 +106,50 @@ func TestResolveEnvRejectsInvalidNameWithoutExposingSecret(t *testing.T) {
 				t.Errorf("invalid --env emitted output: %q", output)
 			}
 		})
+	}
+}
+
+func TestFirstUseRequiresPurpose(t *testing.T) {
+	const name = "app/TOKEN"
+	const ref = prefix + "Abcd1234"
+	ciphertext, err := seal(bytes.Repeat([]byte{1}, 32), "test-value")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := setup(t, []entry{{ID: "Abcd1234", Name: name, Ciphertext: ciphertext}})
+	for _, note := range []string{"", " 　", "待确认", "剪贴板自动收录 · 用途待确认", "历史 · 用途待确认，按引用追溯"} {
+		if err := describe([]string{ref, note}); err != nil {
+			t.Fatal(err)
+		}
+		before := vaultBytes(t, dir)
+		for _, args := range [][]string{{name}, {ref, "--env", "TOKEN", "--exec", "true"}} {
+			out, err := captureResolveOutput(t, args)
+			if err == nil || !strings.Contains(err.Error(), "jt describe "+ref) || out != "" {
+				t.Fatalf("pending resolve %q emitted output or lacked recovery instructions: %v", args, err)
+			}
+		}
+		if !bytes.Equal(before, vaultBytes(t, dir)) {
+			t.Fatal("read changed vault")
+		}
+	}
+	if err := describe([]string{ref, "app · 通知任务发邮件，账号待确认"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := resolve([]string{ref, "--exec", "sh", "-c", `test "$JT_SECRET" = test-value`}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEnvChecksWholeGroupBeforeDecryption(t *testing.T) {
+	setup(t, []entry{
+		{ID: "Abcd1234", Name: "app/EXISTING", Ciphertext: "invalid", Description: "existing task"},
+		{ID: "Efgh5678", Name: "app/NEW", Ciphertext: "invalid", Description: "剪贴板自动收录 · 用途待确认"},
+		{ID: "Ijkl9012", Name: "app/OLD", Ciphertext: "invalid"},
+		{ID: "Mnop3456", Name: "other/OLD", Ciphertext: "invalid"},
+	})
+	err := env([]string{"app", "--", "true"})
+	if err == nil || !strings.Contains(err.Error(), "jt describe "+prefix+"Efgh5678") ||
+		!strings.Contains(err.Error(), "jt describe "+prefix+"Ijkl9012") || strings.Contains(err.Error(), "Mnop3456") {
+		t.Fatalf("expected the pending reference before opening any value, got %v", err)
 	}
 }

@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	version = "0.4.0"
+	version = "0.5.0"
 	prefix  = "jt://secret/"
 )
 
@@ -96,7 +96,7 @@ func main() {
 	}
 }
 func usage() {
-	fmt.Print("jt - encrypted, syncable secret references\n\nUsage:\n  jt init [--repo URL] [--vault DIR] [--key FILE]\n  jt add <name> --description TEXT [--from-clipboard] [--id ID]\n  jt ls [--json] [query]\n  jt set <name-or-ref> [--from-clipboard] [--description TEXT]\n  jt describe <name-or-ref> <description>\n  jt rm <name-or-ref>\n  jt mv <name-or-ref> <new-name>\n  jt resolve <name-or-ref> [--env NAME] --exec COMMAND [ARGS...]\n  jt env <namespace> -- COMMAND [ARGS...]\n  jt sync\n  jt status [--json]\n  jt version\n\nadd requires a non-blank description of the intended use.\nValues for add/set are read from stdin unless --from-clipboard is used.\nresolve without --exec prints the value and is intended for controlled use only.\ndescribe edits only metadata; pass an empty string to clear the description.\nDescriptions are plaintext, synced metadata; never put secrets in them.\nThe first nonempty description upgrades the vault to v2; upgrade all clients first.\nls --json prints id, ref, name, description, preview and timestamps; never ciphertext.\nstatus reports local vault state (uncommitted changes, commits not pushed) without network access.\n")
+	fmt.Print("jt - encrypted, syncable secret references\n\nUsage:\n  jt init [--repo URL] [--vault DIR] [--key FILE]\n  jt add <name> --description TEXT [--from-clipboard] [--id ID]\n  jt ls [--json] [query]\n  jt set <name-or-ref> [--from-clipboard] [--description TEXT]\n  jt describe <name-or-ref> <description>\n  jt rm <name-or-ref>\n  jt mv <name-or-ref> <new-name>\n  jt resolve <name-or-ref> [--env NAME] --exec COMMAND [ARGS...]\n  jt env <namespace> -- COMMAND [ARGS...]\n  jt sync\n  jt status [--json]\n  jt version\n\nadd requires a non-blank description of the intended use.\nValues for add/set are read from stdin unless --from-clipboard is used.\nresolve and env require a confirmed purpose first. Use jt describe to fill pending notes.\nresolve without --exec prints the value and is intended for controlled use only.\ndescribe edits only metadata; pass an empty string to clear the description.\nDescriptions are plaintext, synced metadata; never put secrets in them.\nThe first nonempty description upgrades the vault to v2; upgrade all clients first.\nls --json prints id, ref, name, description, preview and timestamps; never ciphertext.\nstatus reports local vault state (uncommitted changes, commits not pushed) without network access.\n")
 }
 func paths() (string, string, string) {
 	home, err := os.UserHomeDir()
@@ -691,6 +691,17 @@ func rename(args []string) error {
 	fmt.Printf("renamed %s %s\n", item.Name, prefix+item.ID)
 	return nil
 }
+
+// Clipboard capture can precede a known purpose. A note that only leaves
+// secondary details open (e.g. "调用方待确认") still documents a purpose.
+func requirePurpose(item entry) error {
+	note := strings.TrimSpace(item.Description)
+	if note == "" || note == "待确认" || strings.Contains(note, "用途待确认") {
+		return fmt.Errorf("%q 用途待确认。请先写明实际用途（勿填密钥），再重试：jt describe %s%s <用途备注>", item.Name, prefix, item.ID)
+	}
+	return nil
+}
+
 func resolve(args []string) error {
 	if len(args) < 1 {
 		return errors.New("resolve needs <name-or-ref>")
@@ -704,10 +715,6 @@ func resolve(args []string) error {
 		return err
 	}
 	_, item, err := find(v, args[0])
-	if err != nil {
-		return err
-	}
-	value, err := open(key, item.Ciphertext)
 	if err != nil {
 		return err
 	}
@@ -734,6 +741,13 @@ func resolve(args []string) error {
 		default:
 			return fmt.Errorf("unexpected argument %q", rest[i])
 		}
+	}
+	if err := requirePurpose(*item); err != nil {
+		return err
+	}
+	value, err := open(key, item.Ciphertext)
+	if err != nil {
+		return err
 	}
 	if len(command) == 0 {
 		fmt.Println(value)
@@ -776,7 +790,8 @@ func env(args []string) error {
 		return err
 	}
 	environment := append([]string{}, os.Environ()...)
-	injected := 0
+	var selected []entry
+	var pending []error
 	for _, item := range v.Secrets {
 		if !strings.HasPrefix(item.Name, namespace+"/") {
 			continue
@@ -785,15 +800,24 @@ func env(args []string) error {
 		if !envPattern.MatchString(name) {
 			return fmt.Errorf("invalid environment variable name in vault: %s", name)
 		}
+		if err := requirePurpose(item); err != nil {
+			pending = append(pending, err)
+		}
+		selected = append(selected, item)
+	}
+	if len(pending) > 0 {
+		return errors.Join(pending...)
+	}
+	if len(selected) == 0 {
+		return fmt.Errorf("no secrets found for namespace %q", namespace)
+	}
+	for _, item := range selected {
+		name := strings.TrimPrefix(item.Name, namespace+"/")
 		value, err := open(key, item.Ciphertext)
 		if err != nil {
 			return err
 		}
 		environment = append(environment, name+"="+value)
-		injected++
-	}
-	if injected == 0 {
-		return fmt.Errorf("no secrets found for namespace %q", namespace)
 	}
 	command := args[2:]
 	cmd := exec.Command(command[0], command[1:]...)

@@ -27,7 +27,7 @@ jt sync
 
 The key file must be the existing 32-byte key for a vault that already contains `vault.json`; `jt` will not generate a replacement key for it.
 
-The installer downloads a published GitHub release; a change on `main` does not publish a release. To build this source version (0.4.0), use Go 1.24 or newer and `go build -o bin/jt ./cmd/jt`. Check `jt version` (or `jt --version`) on every client before enabling descriptions.
+The installer downloads a published GitHub release; a change on `main` does not publish a release. To build this source version (0.5.0), use Go 1.24 or newer and `go build -o bin/jt ./cmd/jt`. Check `jt version` (or `jt --version`) on every client before enabling descriptions.
 
 Set `JT_VAULT_DIR` to the checked-out private vault and `JT_KEY_FILE` to a `0600` local master key when using a non-default layout. Copy the master key to each trusted machine out of band; never commit it to the vault.
 
@@ -52,6 +52,12 @@ Since v0.4.0, `jt add` requires a nonblank purpose via `--description TEXT` or `
 `jt env <namespace> -- command` decrypts the namespace entries inside `jt` and injects them only into the child process. Secret values are not printed by `jt` and are not passed through the calling agent's context. Descriptions never become environment variables. Use `jt sync` after changing the vault to pull or push encrypted records and their metadata.
 
 When migrating with `scripts/migrate-envchain.sh NAMESPACE...`, enter a non-secret purpose for each key on stdin in the order prompted. A blank line or EOF stops before reading that key. Previously migrated keys remain in jt.
+
+## First use
+
+Starting in v0.5.0, `jt resolve` (including `--exec`) and `jt env` stop before decrypting or starting a command if the purpose is missing. A blank note, the standalone label `待确认`, or a note containing the reserved marker `用途待确认` triggers the check. Other notes may leave secondary details open. The check applies to existing records and after clearing a description. It checks the note, not whether the text is accurate.
+
+Inspect the name and description with `jt ls`, then use `jt describe <name-or-ref> 'project and verified purpose'` and retry the original command. For a namespace, fill every pending entry or use `jt resolve` for just the known key. Sync metadata changes with `jt sync`. No automatic prompt consumes stdin. Clipboard references remain pasteable. Actions that require plaintext, including preview and undo via resolve, require the purpose first. Older clients do not enforce this policy.
 
 ## Vault compatibility
 
