@@ -96,6 +96,28 @@ func TestWriteDescriptionFlags(t *testing.T) {
 
 func strptr(s string) *string { return &s }
 
+func TestAddRequiresPurposeBeforeReadingValue(t *testing.T) {
+	dir, _ := setup(t, nil)
+	before := vaultBytes(t, dir)
+	input(t, "unused synthetic value")
+	for _, args := range [][]string{
+		{"app/KEY"},
+		{"app/KEY", "--description="},
+		{"--description", " \t\n　", "app/KEY", "--id", "Abcd1234"},
+		{"app/KEY", "--from-clipboard"},
+	} {
+		if err := add(args); err == nil || !strings.Contains(err.Error(), "--description") {
+			t.Fatalf("add %q: expected a description error, got %v", args, err)
+		}
+	}
+	if pos, err := os.Stdin.Seek(0, 1); err != nil || pos != 0 {
+		t.Fatal("rejected add consumed stdin")
+	}
+	if !bytes.Equal(before, vaultBytes(t, dir)) {
+		t.Fatal("rejected add changed the vault")
+	}
+}
+
 func TestAddDescriptionAndSchema(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -103,8 +125,7 @@ func TestAddDescriptionAndSchema(t *testing.T) {
 		desc    string
 		version int
 	}{
-		{"omitted", nil, "", 1},
-		{"empty", []string{"--description", ""}, "", 1},
+		{"clipboard", []string{"--description=剪贴板自动收录 · 用途待确认"}, "剪贴板自动收录 · 用途待确认", 2},
 		{"unicode", []string{"--description", "生产 / API 用途 🚀\n仅非秘密说明"}, "生产 / API 用途 🚀\n仅非秘密说明", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

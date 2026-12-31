@@ -20,19 +20,16 @@ trap 'rm -rf "$tmp"' EXIT
 curl -fsSL "$base/jt-$target" -o "$tmp/jt"
 chmod 755 "$tmp/jt"
 dest="${JT_INSTALL_DIR:-$HOME/.local/bin}"
+skills="${JT_SKILLS_DIR:-$HOME/.agents/skills}"
+skill="$skills/jiantieban-secret"
+if [ ! -L "$skill" ]; then
+  ref="main"; [ "$version" = latest ] || ref="$version"
+  mkdir -p "$skill"
+  curl -fsSL "https://raw.githubusercontent.com/$repo/$ref/skills/jiantieban-secret/SKILL.md" -o "$tmp/SKILL.md"
+  test -s "$tmp/SKILL.md"
+  install -m 644 "$tmp/SKILL.md" "$skill/SKILL.md"
+  printf '%s\n' "installed agent skill to $skill"
+fi
 mkdir -p "$dest"
 install "$tmp/jt" "$dest/jt"
 printf '%s\n' "installed jt to $dest/jt"
-skills="${JT_SKILLS_DIR:-$HOME/.agents/skills}"
-skill="$skills/jiantieban-secret"
-if [ -d "$skills" ] && [ ! -L "$skill" ]; then
-  ref="main"; [ "$version" = latest ] || ref="$version"
-  mkdir -p "$skill"
-  if curl -fsSL "https://raw.githubusercontent.com/$repo/$ref/skills/jiantieban-secret/SKILL.md" -o "$skill/SKILL.md.tmp"; then
-    mv "$skill/SKILL.md.tmp" "$skill/SKILL.md"
-    printf '%s\n' "installed agent skill to $skill"
-  else
-    rm -f "$skill/SKILL.md.tmp"
-    echo "jt: could not fetch agent skill; skipped" >&2
-  fi
-fi

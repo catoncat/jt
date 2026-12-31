@@ -44,7 +44,7 @@ func TestAddDoesNotCreateReplacementKeyForExistingVault(t *testing.T) {
 	}
 	input(t, "synthetic-new-secret\n")
 
-	err = add([]string{"new/KEY"})
+	err = add([]string{"new/KEY", "--description", "test key creation"})
 	if err == nil || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("add with a missing key should fail without replacement, got %v", err)
 	}
@@ -95,7 +95,7 @@ func assertSyntheticEntry(t *testing.T, vaultDir, keyPath string) {
 func TestAddCreatesKeyForNewVault(t *testing.T) {
 	vaultDir, keyPath := freshHome(t)
 	input(t, "synthetic-new-secret\n")
-	if err := add([]string{"app/KEY"}); err != nil {
+	if err := add([]string{"app/KEY", "--description", "test key creation"}); err != nil {
 		t.Fatal(err)
 	}
 	key, err := os.ReadFile(keyPath)
@@ -116,7 +116,7 @@ func TestInitCreatesKeyForNewVaultAndAddReusesIt(t *testing.T) {
 	}
 
 	input(t, "synthetic-new-secret\n")
-	if err := add([]string{"app/KEY"}); err != nil {
+	if err := add([]string{"app/KEY", "--description", "test key creation"}); err != nil {
 		t.Fatal(err)
 	}
 	keyAfter, err := os.ReadFile(keyPath)

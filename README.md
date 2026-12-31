@@ -27,7 +27,7 @@ jt sync
 
 The key file must be the existing 32-byte key for a vault that already contains `vault.json`; `jt` will not generate a replacement key for it.
 
-The installer downloads a published GitHub release; a change on `main` does not publish a release. To build this source version (0.3.0), use Go 1.24 or newer and `go build -o bin/jt ./cmd/jt`. Check `jt version` (or `jt --version`) on every client before enabling descriptions.
+The installer downloads a published GitHub release; a change on `main` does not publish a release. To build this source version (0.4.0), use Go 1.24 or newer and `go build -o bin/jt ./cmd/jt`. Check `jt version` (or `jt --version`) on every client before enabling descriptions.
 
 Set `JT_VAULT_DIR` to the checked-out private vault and `JT_KEY_FILE` to a `0600` local master key when using a non-default layout. Copy the master key to each trusted machine out of band; never commit it to the vault.
 
@@ -47,9 +47,11 @@ jt env myapp -- your-command
 
 `jt describe <name-or-ref> <description>` edits metadata only: it does not read stdin, decrypt or re-encrypt the secret, or change the ID, name, preview, or creation time. Changing the description updates `updated_at`; writing the same description is a no-op. Pass a quoted empty string to clear it. Descriptions support Unicode, including Chinese, and whitespace is preserved.
 
-`jt add` and `jt set` accept optional `--description TEXT` or `--description=TEXT`. `set` still reads a replacement secret from stdin (or `--from-clipboard`); omitting `--description` preserves the existing description, and `--description=''` clears it. Use `describe` when only changing the description. Use the equals form for descriptions starting with a dash. Flags may come before or after the name; use `--` before a name starting with a dash. Unknown, duplicate, and missing-value flags are rejected; `--id` is supported only by `add`.
+Since v0.4.0, `jt add` requires a nonblank purpose via `--description TEXT` or `--description=TEXT`, including imports and `--from-clipboard`. Missing or whitespace-only notes fail before reading the value. Update jiantieban to v0.3.2 or later before upgrading jt. The app supplies `剪贴板自动收录 · 用途待确认` on capture. Replace it with the verified purpose on first use via `jt describe`. The flag remains optional for `jt set`. `set` still reads a replacement secret from stdin (or `--from-clipboard`); omitting `--description` preserves the existing description, and `--description=''` clears it. Use `describe` when only changing the description. Use the equals form for descriptions starting with a dash. Flags may come before or after the name; use `--` before a name starting with a dash. Unknown, duplicate, and missing-value flags are rejected; `--id` is supported only by `add`.
 
 `jt env <namespace> -- command` decrypts the namespace entries inside `jt` and injects them only into the child process. Secret values are not printed by `jt` and are not passed through the calling agent's context. Descriptions never become environment variables. Use `jt sync` after changing the vault to pull or push encrypted records and their metadata.
+
+When migrating with `scripts/migrate-envchain.sh NAMESPACE...`, enter a non-secret purpose for each key on stdin in the order prompted. A blank line or EOF stops before reading that key. Previously migrated keys remain in jt.
 
 ## Vault compatibility
 
@@ -76,7 +78,7 @@ Tests use temporary keys, vaults, and local Git remotes; they do not need or mod
 
 ## Agent skill
 
-`skills/jiantieban-secret/SKILL.md` teaches an agent to consume `jt://secret/<id>` references via `jt resolve --exec` (value goes only into the child process environment) and to name records with `jt mv`. `install.sh` copies it into `~/.agents/skills` (override with `JT_SKILLS_DIR`) when that directory already exists and the skill is not a symlink. Otherwise link or copy it yourself, e.g.:
+`skills/jiantieban-secret/SKILL.md` requires a purpose when adding credentials, prompts agents to fill pending clipboard notes on first use, and teaches an agent to consume `jt://secret/<id>` references via `jt resolve --exec` (value goes only into the child process environment) and to name records with `jt mv`. `install.sh` copies it into `~/.agents/skills` (override with `JT_SKILLS_DIR`) even on a fresh machine. Existing symlinked skill directories are preserved. For a development checkout you can link it yourself:
 
 ```sh
 ln -s "$PWD/skills/jiantieban-secret" ~/.agents/skills/jiantieban-secret

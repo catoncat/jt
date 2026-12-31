@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	version = "0.3.0"
+	version = "0.4.0"
 	prefix  = "jt://secret/"
 )
 
@@ -96,7 +96,7 @@ func main() {
 	}
 }
 func usage() {
-	fmt.Print("jt - encrypted, syncable secret references\n\nUsage:\n  jt init [--repo URL] [--vault DIR] [--key FILE]\n  jt add <name> [--from-clipboard] [--id ID] [--description TEXT]\n  jt ls [--json] [query]\n  jt set <name-or-ref> [--from-clipboard] [--description TEXT]\n  jt describe <name-or-ref> <description>\n  jt rm <name-or-ref>\n  jt mv <name-or-ref> <new-name>\n  jt resolve <name-or-ref> [--env NAME] --exec COMMAND [ARGS...]\n  jt env <namespace> -- COMMAND [ARGS...]\n  jt sync\n  jt status [--json]\n  jt version\n\nValues for add/set are read from stdin unless --from-clipboard is used.\nresolve without --exec prints the value and is intended for controlled use only.\ndescribe edits only metadata; pass an empty string to clear the description.\nDescriptions are plaintext, synced metadata; never put secrets in them.\nThe first nonempty description upgrades the vault to v2; upgrade all clients first.\nls --json prints id, ref, name, description, preview and timestamps; never ciphertext.\nstatus reports local vault state (uncommitted changes, commits not pushed) without network access.\n")
+	fmt.Print("jt - encrypted, syncable secret references\n\nUsage:\n  jt init [--repo URL] [--vault DIR] [--key FILE]\n  jt add <name> --description TEXT [--from-clipboard] [--id ID]\n  jt ls [--json] [query]\n  jt set <name-or-ref> [--from-clipboard] [--description TEXT]\n  jt describe <name-or-ref> <description>\n  jt rm <name-or-ref>\n  jt mv <name-or-ref> <new-name>\n  jt resolve <name-or-ref> [--env NAME] --exec COMMAND [ARGS...]\n  jt env <namespace> -- COMMAND [ARGS...]\n  jt sync\n  jt status [--json]\n  jt version\n\nadd requires a non-blank description of the intended use.\nValues for add/set are read from stdin unless --from-clipboard is used.\nresolve without --exec prints the value and is intended for controlled use only.\ndescribe edits only metadata; pass an empty string to clear the description.\nDescriptions are plaintext, synced metadata; never put secrets in them.\nThe first nonempty description upgrades the vault to v2; upgrade all clients first.\nls --json prints id, ref, name, description, preview and timestamps; never ciphertext.\nstatus reports local vault state (uncommitted changes, commits not pushed) without network access.\n")
 }
 func paths() (string, string, string) {
 	home, err := os.UserHomeDir()
@@ -410,6 +410,9 @@ func add(args []string) error {
 	if len(positional) != 1 || positional[0] == "" {
 		return errors.New("add needs <name>")
 	}
+	if opts.description == nil || strings.TrimSpace(*opts.description) == "" {
+		return errors.New("add requires --description with a non-blank purpose; never include the secret")
+	}
 	c, err := loadConfig()
 	if err != nil {
 		return err
@@ -455,9 +458,7 @@ func add(args []string) error {
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	item := entry{ID: id, Name: positional[0], Ciphertext: ciphertext, Preview: preview(value), CreatedAt: now, UpdatedAt: now}
-	if opts.description != nil {
-		item.Description = *opts.description
-	}
+	item.Description = *opts.description
 	v.Secrets = append(v.Secrets, item)
 	if err := saveVault(c, v); err != nil {
 		return err
